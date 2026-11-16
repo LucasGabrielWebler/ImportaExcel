@@ -222,9 +222,9 @@ end;
 //Os erros são registrados em errosLinha e a importação para nesta linha para corrigir
 procedure cImportaProduto.ValidaLinha;
 const
-  NUMEROS: array[0..28] of string = ('qtd','est','max','pesl','pesb','fator_conv','qtd_minima',
+  NUMEROS: array[0..29] of string = ('qtd','est','max','pesl','pesb','fator_conv','qtd_minima',
     'custo','custo_medio','ipi','pis','cofins','icms','frete','custo_real','preco_prazo','preco_vista',
-    'margem','aliq_icms','aliq_icms_esta','aliq_icms_esta_cf','aliq_icms_esta_produtor','redu','redu_esta','redu_esta_cf','redu_esta_produtor','aliq_ipi','aliq_pis','aliq_cofins');
+    'margem','aliq_icms','aliq_icms_esta','aliq_icms_esta_cf','aliq_icms_esta_produtor','redu','redu_esta','redu_esta_cf','redu_esta_produtor','aliq_ipi','aliq_pis','aliq_cofins','pdiff');
   INTEIROS: array[0..22] of string = ('codi','empr','forn','tipo','csosn','csosn_esta','csosn_inter',
     'cst','cst_esta','cst_inter','cst_estadual','cst_interestadual','cst_esta_cf','cst_inter_cf','cst_esta_produtor',
     'cst_ipi','cst_pis','cst_cofins',
@@ -2099,6 +2099,8 @@ begin
     else if (LowerCase(StringGrid1.Cells[i,0])='redu') then PercentualCampos(i, 'redu', ['TRIB_REDU_ICMS_ESTADUAL', 'TRIB_REDU_ICMS_ESTADUAL_CF', 'TRIB_REDU_ICMS_ESTA_PRODUTOR'])
     else if (LowerCase(StringGrid1.Cells[i,0])='redu_esta_cf') then PercentualCampos(i, 'redu_esta_cf', ['TRIB_REDU_ICMS_ESTADUAL_CF'])
     else if (LowerCase(StringGrid1.Cells[i,0])='redu_esta_produtor') then PercentualCampos(i, 'redu_esta_produtor', ['TRIB_REDU_ICMS_ESTA_PRODUTOR'])
+    //PDIFF: percentual do diferimento do ICMS (um campo; vazio grava 0, aceita % e vírgula)
+    else if (LowerCase(StringGrid1.Cells[i,0])='pdiff') then PercentualCampos(i, 'pdiff', ['TRIB_PDIF'])
     //REDU_ESTA (Redução da Alíquota de ICMS Estadual)
     else if (LowerCase(StringGrid1.Cells[i,0])='redu_esta') then
     begin

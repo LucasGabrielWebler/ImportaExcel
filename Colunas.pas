@@ -168,6 +168,8 @@ begin
     Result.Add('REDU_ESTA');
     Result.Add('REDU_ESTA_CF');
     Result.Add('REDU_ESTA_PRODUTOR');
+    //Percentual do diferimento do ICMS (TRIB_PDIF)
+    Result.Add('PDIFF');
     //Result.Add('REDU_INTER'); //Desativada: campo interestadual não é mais usado
     Result.Add('CST_IPI');
     Result.Add('ALIQ_IPI');
