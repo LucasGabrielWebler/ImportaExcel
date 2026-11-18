@@ -816,7 +816,11 @@ begin
 
   //Produtos: verifica se a importação usa o generator (linhas sem CODI)
   if SelectImport.Text = 'Produtos' then
+  begin
+    //Preços e custos: ponto de milhar (5.000) ou decimal, pelos valores da coluna
+    if not cImportaProduto.AjustaMilhar(StringGrid1) then Exit;
     cImportaProduto.Inicia(StringGrid1, StrToIntDef(StartLine.Text, 1));
+  end;
 
   //Backup antes da primeira importação da empresa (pasta de backup ainda sem cópias)
   if not BackupAntesDaImportacao(NomeTipoBackup(SelectImport.Text, edtTableName.Text, colUpdateCount > 0)) then

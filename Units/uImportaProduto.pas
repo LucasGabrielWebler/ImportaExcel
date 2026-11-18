@@ -34,6 +34,7 @@ type
       function SQLPrecoPelaMargem: string;
       function SQLGenerator(antes: Boolean): string;
       class procedure Inicia(Grid: TStringGrid; inicio: Integer);
+      class function AjustaMilhar(Grid: TStringGrid): Boolean;
       procedure ValidaLinha;
       procedure TributoCampo(i: Integer; coluna, campo, padrao: string);
       procedure PercentualCampos(i: Integer; coluna: string; campos: array of string);
@@ -42,7 +43,7 @@ type
 implementation
 
 uses
-  importa_excel, importando;
+  System.RegularExpressions, System.UITypes, importa_excel, importando;
 
 var
   //Generator de produtos: usado quando a linha não tem CODI
@@ -83,6 +84,64 @@ begin
   end
   else if IsNumeric(prodCod) then
     Result := 'SELECT gen_id(gen_prod_id, MAXVALUE(0, ' + prodCod + ' - gen_id(gen_prod_id,0))) FROM RDB$DATABASE';
+end;
+
+//Preços e custos com ponto: "5.000" pode ser milhar (5000) ou decimal (5,000)
+//Pela coluna: se algum valor tem vírgula (466,984), o ponto é milhar; se algum valor tem ponto decimal (169.99), é decimal;
+//sem pista (ou com as duas) pergunta antes de importar. O valor da grade é reescrito sem o ponto de milhar
+//Retorna False se o usuário cancelar
+class function cImportaProduto.AjustaMilhar(Grid: TStringGrid): Boolean;
+const
+  COLUNAS: array[0..4] of string = ('custo','custo_real','custo_medio','preco_prazo','preco_vista');
+var
+  c, i, j, resp, qtd: Integer;
+  valor, exemplo: string;
+  temVirgula, temDecimal, milhar: Boolean;
+begin
+  Result := True;
+  for j := Low(COLUNAS) to High(COLUNAS) do
+  begin
+    c := BuscaColuna(Grid, COLUNAS[j]);
+    if c = -1 then Continue;
+    temVirgula := False;
+    temDecimal := False;
+    qtd := 0;
+    exemplo := '';
+    for i := 1 to Grid.RowCount-1 do
+    begin
+      valor := StringReplace(LimpaNumero(Grid.Cells[c,i]), ' ', '', [rfReplaceAll]);
+      if Pos(',', valor) > 0 then temVirgula := True
+      //Ponto seguido de 3 dígitos (5.000, 1.250.000): milhar ou decimal
+      else if TRegEx.IsMatch(valor, '^-?\d{1,3}(\.\d{3})+$') then
+      begin
+        Inc(qtd);
+        if exemplo = '' then exemplo := Grid.Cells[c,i] + ' (linha ' + IntToStr(i) + ')';
+      end
+      //Ponto com 1, 2 ou 4 ou mais casas (169.99, 0.5): ponto decimal
+      else if TRegEx.IsMatch(valor, '^-?\d*\.\d+$') then temDecimal := True;
+    end;
+    if qtd = 0 then Continue;
+
+    if temVirgula and not temDecimal then milhar := True
+    else if temDecimal and not temVirgula then milhar := False
+    else begin
+      resp := Mensagem('A coluna ' + UpperCase(COLUNAS[j]) + ' tem ' + IntToStr(qtd) + ' valor(es) com ponto e 3 casas, ex.: ' + exemplo + '.' + sLineBreak + sLineBreak +
+                       'Milhar: 5.000 = cinco mil (5000,00).' + sLineBreak +
+                       'Decimal: 5.000 = cinco (5,000).',
+                       mtConfirmation, [mbYes, mbNo, mbCancel], ['Milhar', 'Decimal', 'Cancelar'], 'Ponto nos valores');
+      if resp = mrCancel then Exit(False);
+      milhar := resp = mrYes;
+    end;
+
+    //Milhar: tira o ponto para o valor não ser lido como decimal (5.000 -> 5000)
+    if milhar then
+      for i := 1 to Grid.RowCount-1 do
+      begin
+        valor := StringReplace(LimpaNumero(Grid.Cells[c,i]), ' ', '', [rfReplaceAll]);
+        if TRegEx.IsMatch(valor, '^-?\d{1,3}(\.\d{3})+$') then
+          Grid.Cells[c,i] := StringReplace(Grid.Cells[c,i], '.', '', [rfReplaceAll]);
+      end;
+  end;
 end;
 
 constructor cImportaProduto.ImportaRegistro(numReg: Integer; Grid: TStringGrid);
