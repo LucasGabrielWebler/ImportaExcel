@@ -142,6 +142,12 @@ const
   SQL_MARGEM1 = 'UPDATE prod_custos pc SET pc.cust_margem1 = CAST((pc.cust_preco_prazo - pc.cust_custo_real)*100 AS NUMERIC(18,2)) / CAST(pc.cust_custo_real AS DOUBLE PRECISION) WHERE pc.cust_preco_prazo > 0 AND pc.cust_custo_real > 0;';
   //MARGEM2: desconto do preço a vista sobre o preço a prazo (negativa quando a vista é maior)
   SQL_MARGEM2 = 'UPDATE prod_custos pc SET pc.cust_margem2 = CAST((pc.cust_preco_prazo - pc.cust_preco_vista)*100 AS NUMERIC(18,2)) / CAST(pc.cust_preco_prazo AS DOUBLE PRECISION) WHERE pc.cust_preco_prazo > 0;';
+  //Crédito de ICMS: só a empresa do Regime Normal (DADOS_EMPRE.CRT = 3) credita; as demais (Simples, MEI) ficam 'N'
+  SQL_CRED_ICMS = 'UPDATE prod_adicionais pa SET pa.adic_cred_icms = ''N'' WHERE pa.adic_empr IN (SELECT e.codi FROM dados_empre e WHERE COALESCE(e.crt, 1) <> 3);';
+  //Clientes: todos começam como não contribuinte (9) e consumidor final (1)
+  SQL_IE_NAO_CONTRIB = 'UPDATE clieforn cf SET cf.indicador_ie = 9, cf.ind_final = 1;';
+  //Contribuinte (1) e não consumidor final (0): somente quem tem IE (PJ ou produtor rural); vazia, 0 ou ISENTO/ISENTA continuam 9
+  SQL_IE_CONTRIB = 'UPDATE clieforn cf SET cf.indicador_ie = 1, cf.ind_final = 0 WHERE cf.insc IS NOT NULL AND TRIM(cf.insc) NOT IN ('''', ''0'') AND UPPER(cf.insc) NOT CONTAINING ''ISENT'';';
 
 //Função para definir a quantidade de empresas
 function TfrmPrinc.quantidadeEmpresas(colEmpr: Integer): Integer;
@@ -1055,6 +1061,22 @@ begin
             SQL.CommandText := 'ALTER SEQUENCE GEN_CLIEFORN_ID RESTART WITH ' + max + ';';
             SQL.ExecSQL;
           end;
+
+          //Se for INSERT: indicador da IE e consumidor final de todos os cadastros
+          if colUpdateCount <= 0 then begin
+            frmImportando.atualizaStatus('Ajustando INDICADOR DA IE.');
+            //Sem o trigger das cidades (CLIEFORN_BIU0): o UPDATE não recalcula CIDA/UF pelo código da cidade
+            SQL.CommandText := 'ALTER TRIGGER clieforn_biu0 INACTIVE;';
+            SQL.ExecSQL;
+            try
+              SQL.CommandText := SQL_IE_NAO_CONTRIB;
+              SQL.ExecSQL;
+              SQL.CommandText := SQL_IE_CONTRIB;
+              SQL.ExecSQL;
+            finally
+              conDestino.ExecuteDirect('ALTER TRIGGER clieforn_biu0 ACTIVE;');
+            end;
+          end;
         end
 
         else if SelectImport.Text='Produtos' then
@@ -1076,6 +1098,10 @@ begin
             SQL.CommandText := SQL_MARGEM1;
             SQL.ExecSQL;
             SQL.CommandText := SQL_MARGEM2;
+            SQL.ExecSQL;
+            //Crédito de ICMS conforme o regime (CRT) de cada empresa
+            frmImportando.atualizaStatus('Ajustando CRÉDITO DE ICMS.');
+            SQL.CommandText := SQL_CRED_ICMS;
             SQL.ExecSQL;
             //PROD_AJUS é criada antes da importação dos registros
           end
@@ -1177,6 +1203,19 @@ begin
           frmImportando.atualizaStatus('Alterando generator do Clie/Forn.');
           WriteLn(fileTXT, 'SELECT gen_id(gen_clieforn_id, ABS((SELECT MAX(CODI) FROM clieforn) - (SELECT gen_id(gen_clieforn_id,0) FROM RDB$DATABASE)) ) FROM RDB$DATABASE;');
           WriteLn(fileTXT, 'COMMIT WORK;');
+
+          //Se for INSERT: indicador da IE e consumidor final de todos os cadastros
+          if colUpdateCount <= 0 then begin
+            frmImportando.atualizaStatus('Ajustando INDICADOR DA IE.');
+            //Sem o trigger das cidades (CLIEFORN_BIU0): o UPDATE não recalcula CIDA/UF pelo código da cidade
+            WriteLn(fileTXT, 'ALTER TRIGGER clieforn_biu0 INACTIVE;');
+            WriteLn(fileTXT, 'COMMIT WORK;');
+            WriteLn(fileTXT, SQL_IE_NAO_CONTRIB);
+            WriteLn(fileTXT, SQL_IE_CONTRIB);
+            WriteLn(fileTXT, 'COMMIT WORK;');
+            WriteLn(fileTXT, 'ALTER TRIGGER clieforn_biu0 ACTIVE;');
+            WriteLn(fileTXT, 'COMMIT WORK;');
+          end;
         end
 
         else if SelectImport.Text='Produtos' then
@@ -1194,6 +1233,10 @@ begin
             WriteLn(fileTXT, SQL_MARGEM1);
             WriteLn(fileTXT, 'COMMIT WORK;');
             WriteLn(fileTXT, SQL_MARGEM2);
+            WriteLn(fileTXT, 'COMMIT WORK;');
+            //Crédito de ICMS conforme o regime (CRT) de cada empresa
+            frmImportando.atualizaStatus('Ajustando CRÉDITO DE ICMS.');
+            WriteLn(fileTXT, SQL_CRED_ICMS);
             WriteLn(fileTXT, 'COMMIT WORK;');
             //PROD_AJUS é criada antes da importação dos registros
           end
