@@ -680,6 +680,40 @@ begin
     Exit;
   end;
 
+  //Produtos: benefício fiscal pela coluna CBENEF (todos os estados) ou pelas CBF_<UF>, não as duas formas;
+  //as colunas do benefício não podem ser chave de Update
+  if SelectImport.Text = 'Produtos' then
+  begin
+    temp := '';
+    for i := 0 to High(UFS_CBENEF) do
+      if BuscaColuna(StringGrid1, 'cbf_' + UFS_CBENEF[i]) <> -1 then
+      begin
+        temp := temp + ' CBF_' + UFS_CBENEF[i];
+        if VerificaUpdate('cbf_' + UFS_CBENEF[i]) = 1 then
+        begin
+          ShowMessage('A coluna CBF_' + UFS_CBENEF[i] + ' não pode ser marcada como Update (chave). Desmarque a coluna para continuar.');
+          Exit;
+        end;
+      end;
+    if VerificaUpdate('cbenef') = 1 then
+    begin
+      ShowMessage('A coluna CBENEF não pode ser marcada como Update (chave). Desmarque a coluna para continuar.');
+      Exit;
+    end;
+    if (BuscaColuna(StringGrid1, 'cbenef') <> -1) and (temp <> '') then
+    begin
+      ShowMessage('Utilize a coluna CBENEF (todos os estados) ou as colunas CBF_<UF> (um estado), não as duas formas juntas.' + sLineBreak + sLineBreak +
+                  'Colunas encontradas: CBENEF' + temp);
+      Exit;
+    end;
+    if ((BuscaColuna(StringGrid1, 'cbenef') <> -1) or (temp <> '')) and (UpperCase(ExtractFileExt(DBPath.Text)) = '.FDB') and
+       (querySelect('SELECT 1 FROM rdb$relations WHERE rdb$relation_name = ''PROD_CBENEFICIO_FISCAL''') = '') then
+    begin
+      ShowMessage('Esta base não tem a tabela PROD_CBENEFICIO_FISCAL (versão antiga do ERP): o benefício fiscal (CBENEF / CBF_<UF>) não pode ser importado.');
+      Exit;
+    end;
+  end;
+
   //Clie/Forn: referência comercial não pode ser chave de Update
   if (SelectImport.Text = 'Clie/Forn') and (VerificaUpdate('refe_come') = 1) then
   begin
@@ -1810,8 +1844,11 @@ end;
 procedure TfrmPrinc.mnuLimpaProdutosClick(Sender: TObject);
 var
   SQL: TSQLDataSet;
+  temCbenef: Boolean;
 begin
   if not ConfirmaLimpeza('produtos (com estoque, ajustes e estoque das grades)') then Exit;
+  //Benefício fiscal: só nas bases que têm o generator (consulta antes de abrir a conexão da limpeza)
+  temCbenef := querySelect('SELECT 1 FROM rdb$generators WHERE rdb$generator_name = ''GEN_PROD_CBENEFICIO_FISCAL_ID''') <> '';
 
   //Abrir conexoes
   SQL := TSQLDataSet.Create(Nil);
@@ -1858,6 +1895,11 @@ begin
   SQL.ExecSQL;
   SQL.CommandText := 'ALTER SEQUENCE GEN_PROD_TRIBUTOS_ID RESTART WITH 0;';
   SQL.ExecSQL;
+  if temCbenef then
+  begin
+    SQL.CommandText := 'ALTER SEQUENCE GEN_PROD_CBENEFICIO_FISCAL_ID RESTART WITH 0;';
+    SQL.ExecSQL;
+  end;
 
   ShowMessage('Limpado dados de produtos.');
 
