@@ -756,7 +756,10 @@ begin
     dadosRegistroMVA := dadosRegistroMVA + ',' + 'gen_id(gen_prod_id,0)';
 
     prodCod := frmPrinc.getProdCodUpdate(k);
-    if (prodCod = '') and (butContinue = 0) then begin
+    //Sem CODI: o aviso só aparece se a planilha não tiver nenhuma outra coluna de identificação
+    if (prodCod = '') and (butContinue = 0) and
+       (BuscaColuna(StringGrid1,'refe') = -1) and (BuscaColuna(StringGrid1,'refe_original') = -1) and
+       (BuscaColuna(StringGrid1,'codi_barra') = -1) and (BuscaColuna(StringGrid1,'codi_barra_com') = -1) then begin
       but := Mensagem('Recomenda-se utilizar ao menos uma das seguintes colunas: CODI, REFE, REFE_ORIGINAL, CODI_BARRA, CODI_BARRA_COM',mtCustom,[mbYes, mbNo],['Continuar','Parar'],'Precisa mais informações');
       if (but = 6) then begin
         butContinue := 1;
