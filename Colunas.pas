@@ -29,13 +29,15 @@ function ColunasAceitas(tipo: string): TStringList;
 implementation
 
 uses
-  uTema;
+  uTema, uUtil;
 
 {$R *.dfm}
 
 //Colunas aceitas por tipo de importação (tela Colunas e aviso de colunas não reconhecidas)
 //Quem chama libera a lista
 function ColunasAceitas(tipo: string): TStringList;
+var
+  u: Integer;
 begin
   Result := TStringList.Create;
 
@@ -177,6 +179,10 @@ begin
     Result.Add('ALIQ_PIS');
     Result.Add('CST_COFINS');
     Result.Add('ALIQ_COFINS');
+    //Benefício fiscal: CBENEF para todos os estados ou CBF_<UF> para um estado (na tela aparece uma linha só)
+    Result.Add('CBENEF');
+    for u := 0 to High(UFS_CBENEF) do
+      Result.Add('CBF_' + UFS_CBENEF[u]);
     //Outros
     Result.Add('OBS');
   end
@@ -283,6 +289,9 @@ var
   base: string;
 begin
   Result := nome;
+  //Benefício fiscal
+  if nome = 'CBENEF' then begin Result := nome + #9 + 'todos os estados'; Exit; end;
+  if nome = 'CBF_<UF>' then begin Result := '     ' + nome + #9 + 'um estado: CBF_SC'; Exit; end;
   //Alíquota de ICMS e redução: ALIQ_ICMS e REDU valem para os 3 campos estaduais
   if (nome = 'ALIQ_ICMS') or (nome = 'REDU') then begin Result := nome + #9 + 'os 3 estaduais'; Exit; end;
   if (nome = 'ALIQ_ICMS_ESTA') or (nome = 'ALIQ_ICMS_ESTA_CF') or (nome = 'ALIQ_ICMS_ESTA_PRODUTOR') then begin Result := '     ' + nome + #9 + 'avulso'; Exit; end;
@@ -328,6 +337,11 @@ begin
       //Sinônimos aceitos na importação, mas que não aparecem na lista (ex.: OBS das transportadoras = OBSERVACAO)
       if LabelTipoImp.Caption = 'Grades' then
         ListColunas.Items.Add(TextoColunaGrade(lista[i]))
+      //CBF_<UF>: uma linha só no lugar dos 27 estados
+      else if Pos('CBF_', lista[i]) = 1 then
+      begin
+        if lista[i] = 'CBF_' + UFS_CBENEF[0] then ListColunas.Items.Add(TextoColuna('CBF_<UF>'));
+      end
       else if not ((LabelTipoImp.Caption = 'Transportadoras') and (lista[i] = 'OBS')) then
         ListColunas.Items.Add(TextoColuna(lista[i]));
   finally

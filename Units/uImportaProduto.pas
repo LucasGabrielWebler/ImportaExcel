@@ -33,6 +33,7 @@ type
       function CodigoCadastro(valor, tabela, campoDescr, generator, colsExtras, valoresExtras: string): string;
       function SQLPrecoPelaMargem: string;
       function SQLGenerator(antes: Boolean): string;
+      function SQLCbenef: TArray<string>;
       class procedure Inicia(Grid: TStringGrid; inicio: Integer);
       class function AjustaMilhar(Grid: TStringGrid): Boolean;
       procedure ValidaLinha;
@@ -48,6 +49,8 @@ uses
 var
   //Generator de produtos: usado quando a linha não tem CODI
   usaGenerator, generatorSincronizado: Boolean;
+  //Base sem a PROD_CBENEFICIO_FISCAL (versão antiga do ERP): não grava o benefício fiscal
+  tabelaCbenef: Boolean;
 
 //Início da importação: verifica se alguma linha usa o generator (sem a coluna CODI ou CODI vazio)
 class procedure cImportaProduto.Inicia(Grid: TStringGrid; inicio: Integer);
@@ -56,6 +59,8 @@ var
 begin
   generatorSincronizado := False;
   usaGenerator := False;
+  tabelaCbenef := (UpperCase(ExtractFileExt(frmPrinc.DBPath.Text)) <> '.FDB') or
+                  (querySelect('SELECT 1 FROM rdb$relations WHERE rdb$relation_name = ''PROD_CBENEFICIO_FISCAL''') <> '');
   if colUpdateCount > 0 then Exit;
   c := BuscaColuna(Grid, 'codi');
   if c = -1 then
@@ -84,6 +89,78 @@ begin
   end
   else if IsNumeric(prodCod) then
     Result := 'SELECT gen_id(gen_prod_id, MAXVALUE(0, ' + prodCod + ' - gen_id(gen_prod_id,0))) FROM RDB$DATABASE';
+end;
+
+//Benefício fiscal (PROD_CBENEFICIO_FISCAL): uma linha por produto e empresa da base
+//CBENEF: o código vale para todos os estados / CBF_<UF>: só para o estado da coluna (não usar as duas formas juntas)
+//Com a coluna EMPR o código vai só na linha da empresa informada (as outras empresas ficam em branco);
+//sem a coluna EMPR vai em todas as empresas
+//Inclusão: cria as linhas do produto (com o código, se houver) / Update: cria as linhas que faltarem e
+//atualiza os estados preenchidos (célula vazia não apaga o código existente)
+function cImportaProduto.SQLCbenef: TArray<string>;
+var
+  u, c: Integer;
+  colEmpr, temColuna: Boolean;
+  valor, cols, vals, sets, cod, empr: string;
+begin
+  SetLength(Result, 0);
+  if not tabelaCbenef then Exit;
+
+  colEmpr := BuscaColuna(StringGrid1, 'empr') <> -1;
+  empr := prodEmpr;
+  if Trim(empr) = '' then empr := '1';
+  temColuna := BuscaColuna(StringGrid1, 'cbenef') <> -1;
+  cols := '';
+  vals := '';
+  sets := '';
+  for u := 0 to High(UFS_CBENEF) do
+  begin
+    c := BuscaColuna(StringGrid1, 'cbenef');
+    if c = -1 then c := BuscaColuna(StringGrid1, 'cbf_' + UFS_CBENEF[u]);
+    if c = -1 then Continue;
+    temColuna := True;
+    valor := UpperCase(Trim(StringGrid1.Cells[c,k]));
+    if valor = '' then Continue;
+    valor := QuotedStr(valor);
+    cols := cols + ',cbf_' + LowerCase(UFS_CBENEF[u]);
+    if colEmpr then
+      //TRIM: o CASE devolve CHAR do tamanho do maior texto e o '' viraria espaços nas outras empresas
+      vals := vals + ',TRIM(CASE WHEN e.codi = ' + empr + ' THEN ' + valor + ' ELSE '''' END)'
+    else
+      vals := vals + ',' + valor;
+    if sets <> '' then sets := sets + ', ';
+    sets := sets + 'cbf_' + LowerCase(UFS_CBENEF[u]) + ' = ' + valor;
+  end;
+
+  //Inclusão: o produto é sempre criado na PROD_CBENEFICIO_FISCAL, com ou sem código
+  if colUpdateCount <= 0 then
+  begin
+    if prodCod <> '' then cod := QuotedStr(prodCod)
+    else cod := 'gen_id(gen_prod_id,0)';
+    SetLength(Result, 1);
+    Result[0] := 'INSERT INTO prod_cbeneficio_fiscal (cbf_codi,cbf_prod_codi,cbf_prod_empr,cbf_empr' + cols + ') ' +
+                 'SELECT gen_id(gen_prod_cbeneficio_fiscal_id,1),' + cod + ',' + empr + ',e.codi' + vals + ' FROM dados_empre e ' +
+                 'WHERE NOT EXISTS (SELECT 1 FROM prod_cbeneficio_fiscal c WHERE c.cbf_prod_codi = ' + cod +
+                 ' AND c.cbf_prod_empr = ' + empr + ' AND c.cbf_empr = e.codi);';
+  end
+  //Update: somente com a coluna CBENEF ou CBF_<UF> na planilha
+  else if temColuna then
+  begin
+    SetLength(Result, 1);
+    Result[0] := 'INSERT INTO prod_cbeneficio_fiscal (cbf_codi,cbf_prod_codi,cbf_prod_empr,cbf_empr) ' +
+                 'SELECT gen_id(gen_prod_cbeneficio_fiscal_id,1),p.codi,p.empr,e.codi ' +
+                 'FROM (SELECT codi, empr FROM prod WHERE ' + condUpdateProd + ') p CROSS JOIN dados_empre e ' +
+                 'WHERE NOT EXISTS (SELECT 1 FROM prod_cbeneficio_fiscal c WHERE c.cbf_prod_codi = p.codi ' +
+                 'AND c.cbf_prod_empr = p.empr AND c.cbf_empr = e.codi);';
+    if sets <> '' then
+    begin
+      SetLength(Result, 2);
+      Result[1] := 'UPDATE prod_cbeneficio_fiscal c SET ' + sets +
+                   ' WHERE EXISTS (SELECT 1 FROM prod WHERE (' + condUpdateProd + ') AND prod.codi = c.cbf_prod_codi AND prod.empr = c.cbf_prod_empr)';
+      if colEmpr then Result[1] := Result[1] + ' AND c.cbf_empr = ' + empr;
+      Result[1] := Result[1] + ';';
+    end;
+  end;
 end;
 
 //Preços e custos com ponto: "5.000" pode ser milhar (5000) ou decimal (5,000)
@@ -326,6 +403,12 @@ begin
         RegistraErro(nome, StringGrid1.Cells[c,k], 'fornecedor não encontrado')
       else if bancoFDB and (nome = 'tipo') and (querySelect('SELECT codi FROM prod_tipo WHERE codi = ' + valor) = '') then
         RegistraErro(nome, StringGrid1.Cells[c,k], 'tipo de produto não encontrado');
+    end
+    //Benefício fiscal (cBenef): campo de 10 caracteres
+    else if (nome = 'cbenef') or ((Length(nome) = 6) and (Copy(nome,1,4) = 'cbf_') and MatchStr(UpperCase(Copy(nome,5,2)), UFS_CBENEF)) then
+    begin
+      if Length(valor) > 10 then
+        RegistraErro(nome, StringGrid1.Cells[c,k], 'máximo de 10 caracteres');
     end
     //Ativo
     else if nome = 'ativo' then
@@ -2475,7 +2558,7 @@ var
   fileTXT: TextFile;
   SQL: TSQLDataSet;
   i, j, m: Integer;
-  temp: string;
+  temp, cbf: string;
 begin
   //Sair se estiver em erro
   if status = 0 then
@@ -2583,6 +2666,13 @@ begin
             end;
           end;
 
+          //Benefício fiscal: uma linha para cada empresa da base
+          frmImportando.atualizaStatus('Inserindo dados na tabela PROD_CBENEFICIO_FISCAL.');
+          for cbf in SQLCbenef do begin
+            SQL.CommandText := cbf;
+            SQL.ExecSQL;
+          end;
+
         end
         //Se for UPDATE
         else begin
@@ -2610,6 +2700,11 @@ begin
           //Um comando para cada movimentação de estoque
           for m := 0 to High(sqlUpdateItens) do begin
             SQL.CommandText := sqlUpdateItens[m] +' AND ' + condUpdateItens + ';';
+            SQL.ExecSQL;
+          end;
+          //Benefício fiscal (CBENEF / CBF_<UF>)
+          for cbf in SQLCbenef do begin
+            SQL.CommandText := cbf;
             SQL.ExecSQL;
           end;
         end;
@@ -2727,6 +2822,13 @@ begin
               WriteLn(fileTXT, 'COMMIT WORK;');
             end;
           end;
+
+          //Benefício fiscal: uma linha para cada empresa da base
+          frmImportando.atualizaStatus('Inserindo dados na tabela PROD_CBENEFICIO_FISCAL.');
+          for cbf in SQLCbenef do begin
+            WriteLn(fileTXT, cbf);
+            WriteLn(fileTXT, 'COMMIT WORK;');
+          end;
         end
 
         //Se for UPDATE
@@ -2757,6 +2859,11 @@ begin
           //Um comando para cada movimentação de estoque
           for m := 0 to High(sqlUpdateItens) do begin
             WriteLn(fileTXT, sqlUpdateItens[m] +' AND ' + condUpdateItens + ';');
+            WriteLn(fileTXT, 'COMMIT WORK;');
+          end;
+          //Benefício fiscal (CBENEF / CBF_<UF>)
+          for cbf in SQLCbenef do begin
+            WriteLn(fileTXT, cbf);
             WriteLn(fileTXT, 'COMMIT WORK;');
           end;
         end;

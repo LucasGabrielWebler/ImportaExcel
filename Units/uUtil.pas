@@ -44,6 +44,11 @@ uses
   function Xls_To_StringGrid(AGrid: TStringGrid; AXLSFile: string): Boolean;
   function VerificaUpdate(coluna: String): Integer;
 
+const
+  //Estados da PROD_CBENEFICIO_FISCAL (colunas CBF_<UF>)
+  UFS_CBENEF: array[0..26] of string = ('AC','AL','AM','AP','BA','CE','DF','ES','GO','MA','MG','MS','MT',
+    'PA','PB','PE','PI','PR','RJ','RN','RO','RR','RS','SC','SE','SP','TO');
+
 var
   //Erros de valores da linha que está sendo importada
   errosLinha: TStringList;
