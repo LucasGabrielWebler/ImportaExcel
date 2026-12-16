@@ -26,6 +26,7 @@ uses
   //Validação dos valores da linha (a importação para na linha com erro)
   procedure RegistraErro(coluna, valor, motivo: string);
   function Corta(texto: string; tamanho: Integer; coluna: string): string;
+  function LinhaInvalidaValidacao(linha: Integer): Boolean;
 
   //Funções para GRID
   procedure DeleteRow(Grid: TStringGrid; ARow: Integer);
@@ -52,6 +53,10 @@ const
 var
   //Erros de valores da linha que está sendo importada
   errosLinha: TStringList;
+  //Validar planilha (F9): gera o script num arquivo temporário e junta os erros de todas as linhas
+  validando: Boolean;
+  relatorioValidacao: TStringList;
+  linhasInvalidas: TStringList;
 
 implementation
 
@@ -376,6 +381,21 @@ begin
 end;
 
 
+//Validar planilha: guarda os erros da linha no relatório e segue para a próxima linha
+//(fora da validação devolve False e a importação para na linha, como sempre)
+function LinhaInvalidaValidacao(linha: Integer): Boolean;
+var
+  i: Integer;
+begin
+  Result := validando;
+  if not validando then Exit;
+  relatorioValidacao.Add('Linha ' + IntToStr(linha) + ':');
+  for i := 0 to errosLinha.Count-1 do
+    relatorioValidacao.Add('    ' + errosLinha[i]);
+  linhasInvalidas.Add(IntToStr(linha));
+end;
+
+
 //Corta o texto no tamanho do campo, registrando erro se for maior
 function Corta(texto: string; tamanho: Integer; coluna: string): string;
 begin
@@ -660,7 +680,7 @@ function XlsHeaderLoad(AGrid: TStringGrid; AXLSFile: string): Boolean;
 const
   xlCellTypeLastCell = $0000000B;
 var
-  XLApp, Sheet: OLEVariant;
+  XLApp, Sheet, ultimaCelula: OLEVariant;
   RangeMatrix: Variant;
   x, y, k, r: Integer;
 begin
@@ -687,7 +707,10 @@ begin
     y := XLApp.ActiveCell.Column;
 
     // Assign the Variant associated with the WorkSheet to the Delphi Variant
-    RangeMatrix := XLApp.Range['A1', XLApp.Cells.Item[X, Y]].Value;
+    //Última célula numa variável própria: passada direto dentro do Range, a referência
+    //não era liberada e o EXCEL.EXE ficava aberto em segundo plano
+    ultimaCelula := XLApp.Cells.Item[X, Y];
+    RangeMatrix := XLApp.Range['A1', ultimaCelula].Value;
 
 
     //Verificar quantidade de colunas
@@ -713,7 +736,8 @@ begin
     // Quit Excel
     if not VarIsEmpty(XLApp) then
     begin
-      // XLApp.DisplayAlerts := False;
+      XLApp.DisplayAlerts := False;
+      ultimaCelula := Unassigned;
       XLApp.Quit;
       XLAPP := Unassigned;
       Sheet := Unassigned;
@@ -727,7 +751,7 @@ function Xls_To_StringGrid(AGrid: TStringGrid; AXLSFile: string): Boolean;
 const
   xlCellTypeLastCell = $0000000B;
 var
-  XLApp, Sheet: OLEVariant;
+  XLApp, Sheet, ultimaCelula: OLEVariant;
   RangeMatrix: Variant;
   i, j, x, y, k, r: Integer;
   but: Integer;
@@ -772,7 +796,10 @@ begin
         end;
 
         // Assign the Variant associated with the WorkSheet to the Delphi Variant
-        RangeMatrix := Sheet.Range['A1', Sheet.Cells.Item[X, Y]].Value;
+        //Última célula numa variável própria: passada direto dentro do Range, a referência
+        //não era liberada e o EXCEL.EXE ficava aberto em segundo plano
+        ultimaCelula := Sheet.Cells.Item[X, Y];
+        RangeMatrix := Sheet.Range['A1', ultimaCelula].Value;
 
         //Iterar linhas
         while k < AGrid.RowCount-1 do
@@ -826,6 +853,7 @@ begin
     if not VarIsEmpty(XLApp) then
     begin
       XLApp.DisplayAlerts := False;
+      ultimaCelula := Unassigned;
       XLApp.Quit;
       XLAPP := Unassigned;
       Sheet := Unassigned;
@@ -850,8 +878,14 @@ end;
 
 initialization
   errosLinha := TStringList.Create;
+  relatorioValidacao := TStringList.Create;
+  linhasInvalidas := TStringList.Create;
+  linhasInvalidas.Sorted := True;
+  linhasInvalidas.Duplicates := dupIgnore;
 
 finalization
   errosLinha.Free;
+  relatorioValidacao.Free;
+  linhasInvalidas.Free;
 
 end.

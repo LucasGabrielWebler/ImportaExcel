@@ -32,7 +32,8 @@ As colunas aceitas por cada tipo, na ordem recomendada, aparecem em **Carregar >
 - A importação é linha a linha, a partir de **Iniciar da linha**.
 - Se uma linha tiver valor inválido, a importação para nela e mostra todos os problemas da linha de uma vez. As linhas anteriores ficam gravadas.
 - O campo **Iniciar da linha** fica na linha que parou: corrija o valor e clique em **Importar** de novo para continuar dali, sem duplicar as anteriores.
-- Colunas com nome não reconhecido geram um aviso antes de começar, com a opção de continuar ignorando essas colunas.
+- Colunas com nome não reconhecido geram um aviso antes de começar, com a opção de continuar ignorando essas colunas. Na grade, o nome dessas colunas fica em vermelho e aparece na barra de status; **Carregar > Reconhecer nomes das colunas** (`Ctrl+R`) troca nomes comuns pelo nome aceito (ex.: `Descrição` → `DESCR`, `EAN` → `CODI_BARRA`, `Razão Social` → `NOME`, `Vencimento` → `VENC`) e sugere o nome parecido quando há erro de digitação (ex.: `CODI_BARRA67` → `CODI_BARRA`), sempre pedindo confirmação.
+- **Editar > Validar planilha** (`F9`) confere todas as linhas sem gravar nada (a importação roda num script temporário, sem backup) e lista todos os erros de uma vez. As linhas com erro ficam destacadas; no relatório, **Ir para a linha** (ou duplo clique) leva à linha na grade.
 - Ao final, o generator da tabela é ajustado para o maior código existente (no script, o comando vai no final do arquivo).
 
 ### Modo Update
@@ -81,14 +82,25 @@ A numeração segue a ordem das cópias e uma cópia nunca sobrescreve outra. A 
 
 | Menu | Função |
 |---|---|
+| Pasta em **Dados Origem** | Escolhe a planilha e já carrega na tela; `Enter` no caminho também carrega. O botão verde recarrega o arquivo |
 | Carregar > Cabeçalho | Carrega na grade o cabeçalho de outra planilha |
 | Carregar > Colunas | Lista as colunas aceitas pelo tipo selecionado |
+| Carregar > Abrir planilha / Salvar planilha | Escolhe e já carrega a planilha (`Ctrl+O`); salva a grade (`Ctrl+S`) |
+| Carregar > Reconhecer nomes das colunas | Troca nomes comuns de cabeçalho pelo nome aceito no tipo selecionado (`Ctrl+R`) |
 | Editar | Adicionar/deletar coluna e linha, procurar, substituir e dividir |
+| Editar > Validar planilha (sem gravar) | Confere todas as linhas e lista os erros (`F9`) |
+| Editar > Ir para a linha | Vai para a linha informada (`Ctrl+G`) |
+| Editar > Coluna atual | Na coluna da célula selecionada: MAIÚSCULAS, tirar espaços extras, remover acentos, somente números, corrigir notação científica (`7,89E+12`), preencher células vazias, ordenar a planilha (A-Z ou Z-A, números pelo valor, vazias no fim) e localizar valores duplicados (`Ctrl+U`, destaca as linhas). `Ctrl+Z` desfaz |
+| Editar > Limpar destaque das linhas | Remove o destaque deixado pela validação ou pelos duplicados |
 | Limpar | Apaga os dados de um tipo na base `.FDB` (Clie/Forn, Transportadoras, Grupos, SubGrupos, Marcas, Produtos, Grades, Títulos a Pagar e a Receber). Pede confirmação e reinicia o generator. Limpar Produtos apaga também o estoque e os lançamentos das grades. Limpar Grades mantém os produtos: tira a grade deles e apaga o cadastro das grades, o estoque por tamanho e cor e os ajustes feitos pela importação de grades (o estoque total volta ao de antes da importação) |
 | Backup | Faz o backup da base na hora (cópia em `C:\BACKUP_IMPORTACAO`) ou abre a pasta dos backups da empresa |
 | Tema | Escolhe a aparência: claro (padrão do Windows) ou um dos temas embutidos (Carbon, Charcoal Dark Slate, Cobalt XEMedia, Glossy e Sapphire Kamri). A troca vale na hora e fica salva por usuário (`%APPDATA%\ImportaExcel\ImportaExcel.ini`) |
 
 Clique direito na grade: em uma célula, preenche a coluna copiando o valor ou em série; no cabeçalho, mescla, copia ou marca a coluna como Update.
+
+Arrastar um arquivo para a tela: planilha (`.xls`, `.xlsx`, `.csv`) é carregada; base (`.fdb`) ou script (`.sql`, `.txt`) vira o destino. A barra de status mostra linhas, colunas, a célula atual, colunas não reconhecidas e linhas destacadas.
+
+Na grade, a linha da célula selecionada fica destacada em azul e o campo selecionado num tom mais forte. Linha com erro continua em vermelho, com o número da linha e o campo em azul.
 
 ## Requisitos
 
@@ -121,5 +133,6 @@ O acesso ao banco usa dbExpress (`Data.DBXFirebird`).
 | `Units/uImportaCUSTOM.pas` | Importação para tabela informada pelo usuário |
 | `Units/uBackup.pas` | Backup da base (cópias em `C:\BACKUP_IMPORTACAO`) |
 | `Units/uUtil.pas` | Leitura de Excel/CSV e funções auxiliares |
+| `Units/uFacilitadores.pas` | Validar planilha, reconhecer nomes das colunas, ferramentas da coluna, atalhos, barra de status e arrastar arquivo |
 | `Units/uProcurar.pas`, `uSubstituir.pas`, `uDividir.pas` | Ferramentas de edição da grade |
 | `empresa.pas`, `importando.pas` | Tela de dados da empresa e tela de andamento |

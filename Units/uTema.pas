@@ -23,6 +23,9 @@ function CorFaixa(linha: Integer): TColor;
 function CorTexto: TColor;
 function CorCabecalho: TColor;
 function CorUpdate: TColor;
+function CorLinhaErro: TColor;
+function CorLinhaSelecionada: TColor;
+function CorCampoSelecionado: TColor;
 function CorDescricao: TColor;
 function CorSucesso: TColor;
 function CorErro: TColor;
@@ -161,6 +164,24 @@ end;
 function CorUpdate: TColor;
 begin
   if TemaEscuro then Result := $00FFB060 else Result := clBlue;
+end;
+
+//Linha com erro na validação (F9) ou valor duplicado
+function CorLinhaErro: TColor;
+begin
+  if TemaEscuro then Result := Mistura(Cor(clWindow), $004040E0, 60) else Result := $009999FF;
+end;
+
+//Linha da célula selecionada: azul mais forte que o das faixas (no escuro, o fundo do tema puxado para azul)
+function CorLinhaSelecionada: TColor;
+begin
+  if TemaEscuro then Result := Mistura(Cor(clWindow), $00E09040, 42) else Result := $00F5CFA8;
+end;
+
+//Campo selecionado: um tom acima do da linha
+function CorCampoSelecionado: TColor;
+begin
+  if TemaEscuro then Result := Mistura(Cor(clWindow), $00E09040, 75) else Result := $00EBA668;
 end;
 
 //Descrição em cinza na tela Colunas
