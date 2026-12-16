@@ -37,6 +37,7 @@ object frmPrinc: TfrmPrinc
     OnDrawCell = StringGrid1DrawCell
     OnKeyDown = StringGrid1KeyDown
     OnMouseDown = StringGrid1MouseDown
+    OnSelectCell = StringGrid1SelectCell
   end
   object pnlTop: TPanel
     Left = 0

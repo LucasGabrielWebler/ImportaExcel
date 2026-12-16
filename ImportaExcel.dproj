@@ -124,6 +124,7 @@
         </DCCReference>
         <DCCReference Include="Units\uTema.pas"/>
         <DCCReference Include="Units\uBackup.pas"/>
+        <DCCReference Include="Units\uFacilitadores.pas"/>
         <RcCompile Include="Temas.rc">
             <Form>Temas.res</Form>
         </RcCompile>

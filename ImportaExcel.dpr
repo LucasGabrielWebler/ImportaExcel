@@ -21,7 +21,8 @@ uses
   uProcurar in 'Units\uProcurar.pas' {frmProcurar},
   uDividir in 'Units\uDividir.pas' {frmDividir},
   uTema in 'Units\uTema.pas',
-  uBackup in 'Units\uBackup.pas';
+  uBackup in 'Units\uBackup.pas',
+  uFacilitadores in 'Units\uFacilitadores.pas';
 
 {$R *.res}
 //Temas embutidos (menu Tema)

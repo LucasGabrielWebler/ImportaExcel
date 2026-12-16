@@ -456,9 +456,12 @@ begin
   //Valores inválidos: para nesta linha para o usuário corrigir e continuar daqui
   if errosLinha.Count > 0 then
   begin
-    ShowMessage('Linha ' + IntToStr(k) + ' com valores inválidos:' + sLineBreak + sLineBreak +
-      errosLinha.Text + sLineBreak + 'Corrija na planilha e clique em Importar para continuar a partir desta linha.');
-    status := 0;
+    if not LinhaInvalidaValidacao(k) then
+    begin
+      ShowMessage('Linha ' + IntToStr(k) + ' com valores inválidos:' + sLineBreak + sLineBreak +
+        errosLinha.Text + sLineBreak + 'Corrija na planilha e clique em Importar para continuar a partir desta linha.');
+      status := 0;
+    end;
     Exit;
   end;
 

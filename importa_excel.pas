@@ -66,6 +66,7 @@ type
     function quantidadeEmpresas(colEmpr: Integer): Integer;
     procedure btnAbrirOrigemClick(Sender: TObject);
     procedure btnLoadOrigemClick(Sender: TObject);
+    procedure CarregaOrigem(arquivo: string);
     procedure BtnOpenDB(Sender: TObject);
     procedure StringGrid1KeyDown(Sender: TObject; var Key: Word;
       Shift: TShiftState);
@@ -95,6 +96,8 @@ type
     procedure mnuDadosEmprClick(Sender: TObject);
     procedure mnuColunasClick(Sender: TObject);
     procedure btnTXTClick(Sender: TObject);
+    procedure StringGrid1SelectCell(Sender: TObject; ACol, ARow: Integer;
+      var CanSelect: Boolean);
     procedure StringGrid1DrawCell(Sender: TObject; ACol, ARow: Integer;
       Rect: TRect; State: TGridDrawState);
     procedure mnuSubstituirClick(Sender: TObject);
@@ -134,7 +137,7 @@ implementation
 
 uses
   Data.DBXCommon, uImportaClieForn, uImportaProduto, uImportaGrupo, uImportaSubGrupo,
-  uImportaMarca, uImportaTituP, uImportaTituR, uImportaCUSTOM, uImportaTran, uImportaGrade, uTema, uBackup;
+  uImportaMarca, uImportaTituP, uImportaTituR, uImportaCUSTOM, uImportaTran, uImportaGrade, uTema, uBackup, uFacilitadores;
 
 const
   //Recálculo das margens dos produtos (sem estouro numérico e com o sinal correto)
@@ -170,18 +173,29 @@ begin
 end;
 
 
-//Botão para selecionar arquivo
+//Botão para selecionar arquivo: ao escolher, já carrega na tela
 procedure TfrmPrinc.btnAbrirOrigemClick(Sender: TObject);
-var
-  arquivo : String;
-
 begin
   if opnDadosOrigem.Execute then
-  begin
-    arquivo := ExtractFilePath(Application.ExeName);
-    FilePath.Text := opnDadosOrigem.FileName;
+    CarregaOrigem(opnDadosOrigem.FileName)
+  else
+    btnLoadOrigem.SetFocus;
+end;
+
+
+//Preenche o caminho e carrega o arquivo na StringGrid (pasta, Ctrl+O, arrastar e Enter no caminho)
+procedure TfrmPrinc.CarregaOrigem(arquivo: string);
+begin
+  FilePath.Text := arquivo;
+  //Mostra o caminho novo antes de carregar (planilha grande demora)
+  FilePath.Update;
+  Screen.Cursor := crHourGlass;
+  try
+    btnLoadOrigemClick(nil);
+  finally
+    Screen.Cursor := crDefault;
   end;
-  btnLoadOrigem.SetFocus;
+  if StringGrid1.CanFocus then StringGrid1.SetFocus;
 end;
 
 
@@ -209,6 +223,9 @@ var
   fileExt :string;
 
 begin
+  //Destaques (validação e duplicados) são da planilha anterior
+  linhasInvalidas.Clear;
+
   //Limpar StringGrid
   StringGrid1.ColCount := 1;
   StringGrid1.RowCount := 1;
@@ -863,7 +880,9 @@ begin
   end;
 
   //Backup antes da primeira importação da empresa (pasta de backup ainda sem cópias)
-  if not BackupAntesDaImportacao(NomeTipoBackup(SelectImport.Text, edtTableName.Text, colUpdateCount > 0)) then
+  //Validar planilha (F9) grava num script temporário: sem backup
+  if (not validando) and
+     (not BackupAntesDaImportacao(NomeTipoBackup(SelectImport.Text, edtTableName.Text, colUpdateCount > 0))) then
     Exit;
 
 
@@ -1347,12 +1366,15 @@ begin
       end;
     end;
   finally
+    //Validar planilha: concluída se percorreu as linhas sem ser cancelada
+    if validando then
+      validacaoConcluida := (status = 1) and frmImportando.Visible;
     frmImportando.fim(status);
 
   end;
 
   //Backup depois da importação concluída (não pergunta se parou com erro ou se foi cancelada)
-  if (status = 1) and frmImportando.Visible then
+  if (status = 1) and frmImportando.Visible and (not validando) then
     BackupDepoisDaImportacao(NomeTipoBackup(SelectImport.Text, edtTableName.Text, colUpdateCount > 0));
 end;
 
@@ -2407,13 +2429,28 @@ begin
 end;
 
 
+//Mudou de linha: repinta a grade para o destaque acompanhar a seleção
+procedure TfrmPrinc.StringGrid1SelectCell(Sender: TObject; ACol, ARow: Integer;
+  var CanSelect: Boolean);
+begin
+  if ARow <> StringGrid1.Row then StringGrid1.Invalidate;
+end;
+
 procedure TfrmPrinc.StringGrid1DrawCell(Sender: TObject; ACol, ARow: Integer;
   Rect: TRect; State: TGridDrawState);
 var
-  i, CellLeftMargin, CellTopMargin: Integer;
+  i, margem: Integer;
+  celula: TRect;
 begin
   with (Sender as TStringGrid) do
   begin
+    //O Delphi entrega a área sem os 4 primeiros pixels da célula, onde sobrava a cor padrão da seleção: pinta a célula inteira
+    margem := 2;
+    celula := CellRect(ACol, ARow);
+    if not IsRectEmpty(celula) and (Rect.Left > celula.Left) then begin
+      margem := margem + Rect.Left - celula.Left;
+      Rect.Left := celula.Left;
+    end;
     //Cores do tema escolhido (claro: faixas azul e amarelo)
     Canvas.Font.Color := CorTexto;
     Canvas.Brush.Color := CorCabecalho;
@@ -2421,12 +2458,26 @@ begin
     if (ARow <> 0) and (ACol <> 0) then begin
       // Draw the Band
       Canvas.Brush.Color := CorFaixa(ARow);
-    end;
+      //Linha com erro na validação (F9) ou valor duplicado: destacada
+      if (linhasInvalidas.Count > 0) and (linhasInvalidas.IndexOf(IntToStr(ARow)) <> -1) then
+        Canvas.Brush.Color := CorLinhaErro
+      else if ARow = Row then
+        Canvas.Brush.Color := CorLinhaSelecionada;
+    end
+    //Número da linha selecionada: destacado também quando a linha está em vermelho
+    else if (ARow <> 0) and (ARow = Row) then
+      Canvas.Brush.Color := CorLinhaSelecionada;
+    //Campo selecionado (continua destacado quando o foco sai da grade)
+    if (ARow = Row) and (ACol = Col) then
+      Canvas.Brush.Color := CorCampoSelecionado;
+    //Cabeçalho de coluna não reconhecida no tipo de importação: vermelho
+    if (ARow = 0) and (ACol <> 0) and not ColunaReconhecida(SelectImport.Text, Cells[ACol, ARow]) then
+      Canvas.Font.Color := clRed;
     for i := 0 to colUpdateCount-1 do begin
       if StringGrid1.Cells[Acol,Arow] = colUpdate[i] then
         Canvas.Font.Color := CorUpdate;
     end;
-    Canvas.TextRect(Rect, Rect.Left + 2, Rect.Top + 2, cells[acol, arow]);
+    Canvas.TextRect(Rect, Rect.Left + margem, Rect.Top + 2, cells[acol, arow]);
     Canvas.FrameRect(Rect);
   end;
 end;
@@ -2436,6 +2487,8 @@ end;
 procedure TfrmPrinc.FormCreate(Sender: TObject);
 begin
   MontaMenuTema(mnuTema, mnuTemaItemClick);
+  //Validar planilha, ferramentas da coluna, atalhos, barra de status e arrastar arquivo
+  InstalaFacilitadores;
 end;
 
 //Troca o tema na hora e salva a escolha para as próximas vezes
